@@ -45,6 +45,7 @@ Each row has these buttons:
 
 - It **ignores your filters**, so it covers everyone with a balance and not just the rows on screen.
 - Ledgers with no email, or whose balance is covered by what you owe them, are skipped and reported to you.
+- If an email can't be sent, you see who didn't get it and why. If email isn't set up yet, nothing is sent.
 - On the hosted version, these count toward your limit of 50 emails in 24 hours.
 
 ## Export

@@ -282,7 +282,8 @@ def test_dues_endpoint_reports_open_payable_for_dual_role_ledger(client):
 def test_due_reminders_skip_ledger_whose_net_is_zero(client):
     _seed_customer_and_supplier(client, 100, 100)
 
-    with patch("src.api.routes.email.send_email", new=AsyncMock()) as send_email_mock:
+    with patch("src.api.routes.email.email_is_configured", return_value=True), \
+         patch("src.api.routes.email.send_email", new=AsyncMock()) as send_email_mock:
         response = client.post("/api/email/due-reminders", json={})
 
     assert response.status_code == 200, response.text
@@ -306,7 +307,8 @@ def test_dues_endpoint_hides_ledger_whose_net_is_zero(client):
 def test_due_reminders_still_sent_when_sales_exceed_purchases(client):
     _seed_customer_and_supplier(client, 100, 60)
 
-    with patch("src.api.routes.email.send_email", new=AsyncMock()) as send_email_mock:
+    with patch("src.api.routes.email.email_is_configured", return_value=True), \
+         patch("src.api.routes.email.send_email", new=AsyncMock()) as send_email_mock:
         response = client.post("/api/email/due-reminders", json={})
 
     assert response.status_code == 200, response.text

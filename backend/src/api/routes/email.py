@@ -27,7 +27,7 @@ from src.services.invoice_payments import (
     is_offset_by_payables,
     open_amounts_by_ledger,
 )
-from src.services.mail import send_email
+from src.services.mail import email_is_configured, send_email
 from src.services.sales_persons import BillStatusFilter, find_sales_person, person_bill_rows
 from src.services.sales_report_pdf import build_sales_report_html, pdf_filename as sales_report_pdf_filename
 from src.core.currency import format_balance_dr_cr
@@ -640,6 +640,16 @@ async def send_due_reminders(
     active_company: CompanyProfile = Depends(get_active_company),
 ):
     """Send payment-reminder emails to all ledgers that have outstanding dues."""
+    # Every send would fail for the same reason, after making a share link for each customer.
+    if not email_is_configured(db):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "email_not_configured",
+                "message": "Email isn't set up yet, so no reminders went out. Add your email account, then send again.",
+            },
+        )
+
     company_id = getattr(active_company, "id", None)
     if payload is None:
         payload = DueRemindersRequest()
@@ -771,8 +781,10 @@ async def send_due_reminders(
                 sent_by_user_id=current_user.id,
             )
             sent.append({"ledger_id": ledger_id, "ledger_name": ledger_name, "email": to_email})
-        except RuntimeError:
-            failed.append({"ledger_id": ledger_id, "ledger_name": ledger_name, "email": to_email})
+        except RuntimeError as exc:
+            failed.append(
+                {"ledger_id": ledger_id, "ledger_name": ledger_name, "email": to_email, "reason": str(exc)}
+            )
 
     sent_count = len(sent)
     ledger_label = "ledger" if sent_count == 1 else "ledgers"

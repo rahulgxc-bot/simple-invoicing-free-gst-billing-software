@@ -18,6 +18,8 @@ from src.models.smtp_config import SMTPConfig
 from src.models.user import User, UserRole
 from src.services import mail
 from src.services import pdf_paper
+from src.services import platform_mail
+from src.services.company_access import add_membership
 
 
 @pytest.fixture
@@ -255,12 +257,67 @@ def test_bulk_reminders_continue_after_a_failed_delivery(client, db_session, mon
     body = response.json()
     assert body["message"] == "Due reminders sent to 2 ledgers"
     assert [row["ledger_id"] for row in body["sent"]] == [recipients[0][0], recipients[2][0]]
-    assert [row["ledger_id"] for row in body["failed"]] == [recipients[1][0]]
+    assert body["failed"] == [{
+        "ledger_id": recipients[1][0], "ledger_name": "Customer 1", "email": recipients[1][2],
+        "reason": "Could not send the email. Check the SMTP settings.",
+    }]
     assert body["skipped"] == []
     assert attempted == [row[2] for row in recipients]
     logs = db_session.query(EmailLog).order_by(EmailLog.id).all()
     assert [log.status for log in logs] == ["sent", "failed", "sent"]
     assert logs[1].error_message == str(error)
+
+
+@pytest.mark.parametrize("smtp", ["missing", "inactive"])
+def test_bulk_reminders_are_refused_before_any_work_when_email_is_not_set_up(
+    client, db_session, monkeypatch, recipients, smtp,
+):
+    config = db_session.query(SMTPConfig).one()
+    if smtp == "missing":
+        db_session.delete(config)
+    else:
+        config.is_active = False
+    db_session.commit()
+    share_url = MagicMock()
+    monkeypatch.setattr(email_routes, "document_share_url", share_url)
+
+    response = client.post("/api/email/due-reminders", json={})
+
+    assert response.status_code == 400, response.text
+    assert response.json() == {"detail": {
+        "code": "email_not_configured",
+        "message": "Email isn't set up yet, so no reminders went out. Add your email account, then send again.",
+    }}
+    share_url.assert_not_called()
+    assert db_session.query(EmailLog).count() == 0
+
+
+@pytest.fixture
+def shared_hosting(db_session, monkeypatch, recipients):
+    """The hosted app: the platform relay sends, and no SMTPConfig exists."""
+    db_session.query(SMTPConfig).delete()
+    add_membership(db_session, db_session.get(User, 1), db_session.get(CompanyProfile, 1), UserRole.admin)
+    db_session.commit()
+    monkeypatch.setattr(settings, "DEPLOYMENT_MODE", "shared_hosting")
+    monkeypatch.setattr(settings, "PLATFORM_SMTP_HOST", "relay.example.com")
+    monkeypatch.setattr(settings, "PLATFORM_SMTP_FROM_EMAIL", "relay@example.com")
+    monkeypatch.setattr(platform_mail, "_deliver", MagicMock())
+
+
+def test_bulk_reminders_say_when_the_hosted_daily_limit_stopped_them(
+    client, monkeypatch, recipients, shared_hosting,
+):
+    monkeypatch.setattr(settings, "TENANT_EMAIL_DAILY_LIMIT", 1)
+
+    response = client.post("/api/email/due-reminders", json={})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [row["ledger_id"] for row in body["sent"]] == [recipients[0][0]]
+    assert [row["ledger_id"] for row in body["failed"]] == [recipients[1][0], recipients[2][0]]
+    assert {row["reason"] for row in body["failed"]} == {
+        "Daily email limit reached (1 per 24 hours). Please try again later.",
+    }
 
 
 @pytest.mark.parametrize("recipients", [1], indirect=True)

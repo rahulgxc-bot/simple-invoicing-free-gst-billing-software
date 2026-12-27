@@ -29,6 +29,15 @@ def _get_active_smtp_config(db: Session) -> SMTPConfig:
         raise RuntimeError("No active SMTP configuration found")
     return config
 
+def email_is_configured(db: Session) -> bool:
+    """Whether send_email has something to send through.
+
+    Shared hosting always uses the platform relay, so there is nothing for a tenant to set up.
+    """
+    if settings.is_shared_hosting:
+        return True
+    return db.query(SMTPConfig.id).filter(SMTPConfig.is_active.is_(True)).first() is not None
+
 def _build_message(
     to: str,
     subject: str,

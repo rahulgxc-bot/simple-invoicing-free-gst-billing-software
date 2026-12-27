@@ -10,7 +10,7 @@ export interface DueRemindersResponse {
     reason_code: 'no_email' | 'net_payable_offset';
     net_receivable?: number;
   }[];
-  failed: { ledger_id: number; ledger_name: string; email: string }[];
+  failed: { ledger_id: number; ledger_name: string; email: string; reason: string }[];
 }
 
 export async function sendDueReminders(message?: string): Promise<DueRemindersResponse> {

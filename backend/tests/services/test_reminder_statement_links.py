@@ -51,6 +51,7 @@ def reminder_case(monkeypatch):
     monkeypatch.setattr(settings, 'SHARE_LINKS_ENABLED', True)
     sent = AsyncMock()
     monkeypatch.setattr(email, 'send_email', sent)
+    monkeypatch.setattr(email, 'email_is_configured', lambda db: True)
     monkeypatch.setattr(email, 'track', lambda *args, **kwargs: None)
     monkeypatch.setattr(public_share, '_track_share', lambda *args, **kwargs: None)
     public_share.reset_rate_limits()
