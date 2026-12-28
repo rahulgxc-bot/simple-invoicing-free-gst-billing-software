@@ -458,6 +458,43 @@ def test_tax_liability_nets_credit_notes_off_their_own_side(db_session):
     assert liability.payable == pytest.approx(64.0)
 
 
+def test_tax_ledger_totals_keep_sales_and_purchases_apart(db_session):
+    """Each side is net of its own notes, so neither one hides the other (#1964)."""
+    user, ledger = _seed_basics(db_session)
+    sales = _add_invoice_with_item(
+        db_session, ledger, user,
+        voucher_type="sales", invoice_number="S-001", when=datetime(2026, 1, 10, 9, 0, 0),
+        gst_rate=5, taxable_amount=5500, cgst_amount=137.5, sgst_amount=137.5, igst_amount=0,
+    )
+    purchase = _add_invoice_with_item(
+        db_session, ledger, user,
+        voucher_type="purchase", invoice_number="P-001", when=datetime(2026, 1, 11, 9, 0, 0),
+        gst_rate=5, taxable_amount=6720, cgst_amount=0, sgst_amount=0, igst_amount=336,
+    )
+    _add_credit_note_item(
+        db_session, user, ledger, sales,
+        number="CN-001", when=datetime(2026, 1, 12, 9, 0, 0),
+        gst_rate=5, taxable_amount=650, cgst_amount=16.25, sgst_amount=16.25, igst_amount=0,
+    )
+    _add_credit_note_item(
+        db_session, user, ledger, purchase,
+        number="DN-001", when=datetime(2026, 1, 13, 9, 0, 0),
+        gst_rate=5, taxable_amount=720, cgst_amount=0, sgst_amount=0, igst_amount=36,
+    )
+    db_session.commit()
+
+    totals = get_tax_ledger(
+        from_date=date(2026, 1, 1), to_date=date(2026, 1, 31),
+        voucher_type=None, gst_rate=None, db=db_session, _=user,
+    ).totals
+
+    assert (totals.sales_taxable, totals.sales_tax) == (4850, 242.5)
+    assert (totals.purchase_taxable, totals.purchase_tax) == (6000, 300)
+    # The signed figures the PDF and CSV use are unchanged.
+    assert totals.net_taxable == -1150
+    assert totals.net_total_tax == -57.5
+
+
 def test_tax_liability_carries_surplus_credit_forward(db_session):
     """Buying more than you sell leaves credit, not a negative amount due."""
     user, ledger = _seed_basics(db_session)

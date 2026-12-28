@@ -4752,6 +4752,11 @@ a.invoice-row {
   gap: 14px;
 }
 
+/* Sales and Purchases are two answers, not an equation: no operators. */
+.tax-total-flow--sides {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .tax-total-flow__op {
   align-self: center;
   font-size: 1.25rem;
@@ -4961,7 +4966,8 @@ a.invoice-row {
 }
 
 @media (max-width: 900px) {
-  .tax-total-flow {
+  .tax-total-flow,
+  .tax-total-flow--sides {
     grid-template-columns: minmax(0, 1fr);
   }
 
